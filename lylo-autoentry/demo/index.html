@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模拟订单中心 · Lylo AutoEntry</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#17263c;font:15px/1.6 system-ui,sans-serif}
+header{background:#17263c;color:white}
+nav,main{max-width:1100px;margin:auto;padding:20px 5%}
+nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+section{margin-top:36px;padding:clamp(18px,4vw,38px);background:white;border:1px solid #dae3ec;border-radius:16px}
+h1{margin:0 0 8px;font-size:25px}p,dt{color:#54677b}
+button,a{color:#086d69;font:inherit;font-weight:600}
+button{border:1px solid #aecacb;border-radius:8px;background:white;padding:7px 15px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+#login{background:#076961;color:white;padding:11px 19px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}
+td,th{text-align:left;padding:14px;border-bottom:1px solid #e0e7ee}
+th{background:#f3f6fa}footer{margin-top:24px}
+dl{display:grid;grid-template-columns:1fr 2fr;gap:10px}dd{margin:0}
+small{color:#aee0dc}
+</style>
+</head>
+<body>
+<header><nav><strong>Lylo · 模拟订单中心</strong><small>本地演示 / 虚构订单</small></nav></header>
+<main><section id="panel" aria-live="polite"></section></main>
+<script>
+'use strict';
+const orders = [
+  ['LY-1001','模拟乘客甲','08:10','T1','示例酒店 A','DE101',2,'Sedan','已确认',''],
+  ['LY-1002','模拟乘客乙','09:20','T2','示例酒店 B','DE102',3,'MPV','已确认','两件行李'],
+  ['LY-1003','模拟乘客丙','11:45','示例酒店 C','T3','DE103',1,'Sedan','已确认',''],
+  ['LY-1004','模拟乘客丁','14:00','T4','示例酒店 D','DE104',4,'MPV','待确认','儿童座椅'],
+  ['LY-1003','模拟乘客丙','11:45','示例酒店 C','T3','DE103',1,'Sedan','已确认',''],
+  ['LY-1005','','18:30','示例酒店 E','T1','DE105',2,'Sedan','已确认','待核对乘客']
+].map(([id,name,time,pickup,dropoff,flight,count,vehicle,status,remarks])=>({
+  id,name,time,pickup,dropoff,flight,count,vehicle,status,remarks,
+  booked:'2026-11-30',date:'2026-12-10',phone:'+65 0000 000'+id.slice(-1)
+}));
+const panel = document.getElementById('panel');
+const params = new URLSearchParams(location.search);
+const page = params.get('page') === '2' ? 2 : 1;
+const item = params.has('order') ? Number(params.get('order')) : -1;
+const sessionKey = 'lylo-demo-login';
+function render(){
+  if (!localStorage.getItem(sessionKey)) {
+    panel.innerHTML = '<div data-login-required><h1>体验订单采集</h1><p>点击下方按钮模拟手动登录。看到订单列表后，回到 AutoEntry 开始采集。演示无需账号。</p><button id="login">模拟登录</button></div>';
+    document.getElementById('login').onclick = () => {
+      localStorage.setItem(sessionKey,'yes');
+      render();
+    };
+    return;
+  }
+  if (orders[item]) {
+    const data = orders[item];
+    const labels = {id:'订单号',name:'乘客',phone:'电话',date:'接送日期',time:'接送时间',
+      pickup:'上车地点',dropoff:'下车地点',flight:'航班号',count:'乘客人数',vehicle:'车型',status:'状态',remarks:'备注'};
+    panel.innerHTML = '<h1>订单详情</h1><dl>'+Object.entries(labels).map(([key,label]) =>
+      '<dt>'+label+'</dt><dd data-field="'+key+'">'+data[key]+'</dd>').join('')+
+      '</dl><a href="?page='+(item<3?1:2)+'">返回列表</a>';
+    return;
+  }
+  panel.innerHTML = '<h1>接送订单</h1><p>共 6 条，含重复订单和缺失字段。保持此窗口打开，在 AutoEntry 中开始采集。</p>'+
+    '<div class="scroll"><table><thead><tr><th>订单号</th><th>预订日期</th><th>乘客</th><th>状态</th><th>操作</th></tr></thead><tbody></tbody></table></div>'+
+    '<footer><button id="logout">退出模拟登录</button><span>第 '+page+' / 2 页</span><div>'+
+    '<button id="prev" '+(page===1?'disabled':'')+'>上一页</button> <button id="next" '+(page===2?'disabled':'')+'>下一页</button></div></footer>';
+  document.getElementById('logout').onclick = () => {
+    localStorage.removeItem(sessionKey);
+    location.href = location.pathname;
+  };
+  document.getElementById('prev').onclick = () => location.search = '?page=1';
+  document.getElementById('next').onclick = () => location.search = '?page=2';
+  const start = (page-1)*3;
+  const tbody = panel.querySelector('tbody');
+  // Delayed insertion exercises the same DOM wait as a dynamic order list.
+  setTimeout(() => {
+    tbody.innerHTML = orders.slice(start,start+3).map((row,i) =>
+      '<tr class="order"><td class="id">'+row.id+'</td><td class="booked">'+row.booked+
+      '</td><td class="name">'+row.name+'</td><td class="status">'+row.status+
+      '</td><td><a class="detail" href="?order='+(start+i)+'">查看详情</a></td></tr>').join('');
+  },160);
+}
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+"""Lylo AutoEntry local application."""

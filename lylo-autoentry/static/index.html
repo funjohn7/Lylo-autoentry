@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lylo AutoEntry · 订单录入</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><div>Lylo <b>AutoEntry</b></div></div>
+    <nav aria-label="主导航">
+      <small>订单录入</small>
+      <button id="nav-collect" data-page="collect" data-icon="browser">网站采集</button>
+      <button id="nav-map" data-page="map" data-icon="grid">Excel 映射</button>
+      <button id="nav-review" data-page="review" data-icon="check">核对与写入</button>
+      <small>管理</small>
+      <button id="nav-templates" data-page="templates" data-icon="layers">配置模板</button>
+      <button id="nav-logs" data-page="logs" data-icon="list">执行日志</button>
+    </nav>
+    <a class="aside-link" href="/demo/orders.xlsx" download data-icon="download">下载示例工作簿</a>
+  </aside>
+  <div class="workspace">
+    <header><span>工作台 <span class="slash">/</span> <strong id="crumb"></strong></span><span class="connection"><i></i> 本地运行</span></header>
+    <main>
+      <div class="heading">
+        <div><h1 id="title"></h1><p id="subtitle"></p></div>
+        <label id="templatePicker">当前模板<select id="preset" aria-label="切换配置模板"></select></label>
+      </div>
+      <div id="notice" role="alert" hidden></div>
+      <div id="metrics" class="metrics">
+        <div><span>已采集</span><b id="total">0</b></div>
+        <div><span>可写入</span><b id="ready">—</b></div>
+        <div><span>重复订单</span><b id="duplicate">—</b></div>
+        <div><span>校验异常</span><b id="invalid">—</b></div>
+        <div><span>已写入</span><b id="written">0</b></div>
+      </div>
+
+      <section id="collect">
+        <article>
+          <div class="bar"><h2 data-icon="browser">连接订单网站</h2><span class="badge" id="mode"></span></div>
+          <div class="form connect">
+            <label>订单列表网址<input type="url" id="url" autocomplete="off" placeholder="https://"></label>
+            <label>浏览器<select id="channel"><option value="chrome">Google Chrome</option><option value="chromium">Chromium</option></select></label>
+            <button class="primary" id="openBrowser" data-icon="external">打开浏览器</button>
+          </div>
+          <p id="loginHelp"></p>
+        </article>
+        <article>
+          <div class="bar"><h2 data-icon="layers">采集任务</h2><span id="state" class="badge"></span></div>
+          <div class="form limits">
+            <label>最多页数<input id="max_pages" type="number" min="1"></label>
+            <label>最多订单数（0 为不限）<input id="max_rows" type="number" min="0"></label>
+            <label>请求间隔（毫秒）<input id="delay_ms" type="number" min="0"></label>
+            <label>等待上限（毫秒）<input id="wait_ms" type="number" min="1"></label>
+          </div>
+          <details id="selectors">
+            <summary>网页选择器与提取字段 <span id="fieldCount"></span></summary>
+            <p>支持 CSS 和 XPath。列表字段相对于每行定位，详情字段相对于详情页定位。属性留空时读取文字。</p>
+            <div class="form triple">
+              <label>订单行选择器<input id="row"></label>
+              <label>行内详情链接（可选）<input id="detail"></label>
+              <label>下一页按钮（可选）<input id="next"></label>
+            </div>
+            <div class="scroll"><table id="fields"><thead><tr><th>网页字段</th><th>位置</th><th>选择器</th><th>属性（可选）</th><th></th></tr></thead><tbody></tbody></table></div>
+            <button id="addField">＋ 添加字段</button>
+          </details>
+          <div class="task">
+            <div class="actions"><button id="start" class="primary" data-icon="play">开始采集</button><button id="pause">暂停</button><button id="resume">继续</button><button id="stop">停止</button></div>
+            <span id="duration"></span>
+          </div>
+          <div id="progress" aria-live="polite"></div>
+          <div class="actions" id="nextMap" hidden><button class="primary" data-page="map">配置 Excel 映射 →</button></div>
+        </article>
+        <article id="rawPanel" hidden><div class="bar"><h2>网页原始数据</h2><input type="search" id="rawSearch" placeholder="搜索原始数据" aria-label="搜索原始数据"></div><div class="scroll" id="raw"></div></article>
+        <article><div class="bar"><h2>最近活动</h2><button class="link" data-page="logs">全部日志 →</button></div><div id="recent" class="logs"></div></article>
+      </section>
+
+      <section id="map" hidden>
+        <article>
+          <div class="bar"><h2 data-icon="grid">目标工作簿</h2><button id="sample">使用示例工作簿</button></div>
+          <div class="actions"><label class="filebutton">选择 .xlsx 文件<input id="upload" type="file" accept=".xlsx"></label><strong id="filename"></strong></div>
+          <div class="form connect">
+            <label>工作表<select id="sheet"></select></label>
+            <label>表头行（0 为自动）<input id="header" type="number" min="0"></label>
+            <button id="inspect">读取表头</button>
+          </div>
+          <p id="bookHint"></p>
+        </article>
+        <article>
+          <div class="bar"><h2>字段映射</h2><button id="suggest">重新自动匹配</button></div>
+          <label class="narrow">用于查重的 Booking ID 列<select id="key"></select></label>
+          <p>按表头推荐匹配。选择固定值可统一填充，默认值仅用于补充空白。未映射的列留空。</p>
+          <div class="scroll"><table id="mapping"><thead><tr><th>Excel 列</th><th>网页字段或固定值</th><th>默认值</th><th>数据类型</th><th>必填</th></tr></thead><tbody></tbody></table></div>
+          <div class="actions end"><button data-page="templates">保存为模板</button><button id="preview" class="primary">生成预览 →</button></div>
+          <p id="mapHint"></p>
+        </article>
+      </section>
+
+      <section id="review" hidden>
+        <article id="result" hidden>
+          <div class="bar"><h2 id="resultTitle"></h2><span class="badge good">完成</span></div>
+          <p id="report"></p><p id="folder"></p>
+          <div class="actions"><a class="button primary" id="output" download data-icon="download">下载写入副本</a><a class="button" id="backup" download data-icon="download">下载原始备份</a></div>
+        </article>
+        <article>
+          <div class="bar"><h2>核对订单</h2><button data-page="map">返回字段映射</button></div>
+          <p id="reviewHint">请先在 Excel 映射中生成预览。</p>
+          <div id="reviewBody" hidden>
+            <div class="actions">
+              <input type="search" id="search" placeholder="搜索所有列" aria-label="搜索预览">
+              <select id="filter" aria-label="按状态筛选"><option value="">全部状态</option><option value="ready">可写入</option><option value="duplicate">重复</option><option value="invalid">异常</option><option value="skip">手动跳过</option></select>
+              <span id="visible"></span>
+            </div>
+            <div class="scroll review"><table id="reviewTable"><thead></thead><tbody></tbody></table></div>
+            <p id="validationHint" aria-live="polite"></p>
+            <div class="actions end"><button id="validate">重新校验</button><button id="write" class="primary" data-icon="check">确认写入副本</button></div>
+          </div>
+        </article>
+      </section>
+
+      <section id="templates" hidden>
+        <article>
+          <h2>保存当前配置</h2>
+          <p>模板保存网址、选择器、工作表和映射规则。请移除网址中的登录令牌及其他敏感内容。</p>
+          <div class="form triple"><label>模板名称<input id="name" placeholder="例如：接送机订单"></label><label>每单人工录入分钟数（选填）<input type="number" id="minutes" min="0" step="any"></label></div>
+          <div class="actions"><button class="primary" id="save">保存模板</button><button id="export">导出当前配置</button><label class="filebutton">导入 JSON<input type="file" id="import" accept=".json,application/json"></label></div>
+          <p>另取名称保存即可复制模板。导入后请检查网站和选择器，再打开浏览器。</p>
+        </article>
+        <article><h2>本地模板</h2><div id="templateList"></div></article>
+      </section>
+      <section id="logs" hidden><article><div class="bar"><h2>任务记录</h2><input id="logSearch" type="search" placeholder="搜索日志" aria-label="搜索日志"></div><div class="logs" id="history"></div></article></section>
+    </main>
+  </div>
+</body>
+</html>

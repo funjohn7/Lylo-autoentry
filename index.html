@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lylo AutoEntry · 网页订单录入 Excel</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1160px;padding:0 5%;color:#142f38;background:#f6faf9;font:16px/1.7 system-ui,sans-serif}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header,footer{padding:22px 0}header{border-bottom:1px solid #d4e3df}b{font-size:21px}
+a{color:#00675d;text-underline-offset:4px}main,section{display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:center;padding:65px 0}
+h1{font-size:clamp(36px,5vw,60px);line-height:1.18;letter-spacing:-.045em;margin:12px 0}
+em{color:#007769;font-style:normal}p,small,footer{color:#47636a}nav{justify-content:flex-start;margin-top:26px}
+nav a{padding:11px 18px;border:1px solid #007769;border-radius:9px;text-decoration:none;font-weight:600}
+nav a:first-child{background:#006e61;color:white}article{background:white;padding:24px;border-radius:18px;border:1px solid #d4e3df;box-shadow:0 16px 45px #173b3910}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}td,th{padding:11px 3px;border-bottom:1px solid #e1ece9}
+td:last-child{color:#00675d}tr.warn td:last-child{color:#964819}
+section,footer{border-top:1px solid #d4e3df}section{align-items:start;padding:30px 0}code{background:#e3eeeb;padding:3px 6px;border-radius:5px}
+@media(max-width:790px){main,section{grid-template-columns:1fr;gap:22px;padding:30px 0}article{padding:16px}}
+</style>
+<header><b>Lylo <em>AutoEntry</em></b><a href="https://github.com/funjohn7/Lylo-autoentry/tree/main/lylo-autoentry">源码与使用说明 ↗</a></header>
+<main>
+<div><small>适用于 macOS 和 Windows</small>
+<h1>把网页订单<br>录入 <em>Excel</em></h1>
+<p>在 Chrome 手动登录已授权的网站，批量读取订单详情。核对字段、排除重复订单后，在本机生成 Excel 副本和原始备份。</p>
+<nav><a href="https://funjohn7.github.io/Lylo-autoentry/lylo-autoentry/demo/">体验模拟订单页 →</a>
+<a href="https://github.com/funjohn7/Lylo-autoentry/archive/refs/heads/main.zip">下载本地软件 ZIP</a></nav>
+<p><small>在线演示可浏览虚构订单、翻页和查看详情。完整采集与写入功能在本地软件中运行。</small></p></div>
+<article><strong>订单校验预览</strong> · <small>示例数据</small>
+<table><thead><tr><th>Booking ID</th><th>乘客</th><th>校验结果</th></tr></thead>
+<tbody><tr class="warn"><td>LY-1001</td><td>模拟乘客甲</td><td>表内已有</td></tr>
+<tr><td>LY-1002</td><td>模拟乘客乙</td><td>可写入</td></tr>
+<tr><td>LY-1003</td><td>模拟乘客丙</td><td>可写入</td></tr>
+<tr><td>LY-1004</td><td>模拟乘客丁</td><td>可写入</td></tr>
+<tr class="warn"><td>LY-1003</td><td>模拟乘客丙</td><td>本批重复</td></tr>
+<tr class="warn"><td>LY-1005</td><td>—</td><td>缺少姓名</td></tr></tbody></table>
+<p>共 6 条 · 可写入 3 条 · 重复 2 条 · 待核对 1 条</p>
+<a href="https://funjohn7.github.io/Lylo-autoentry/lylo-autoentry/demo/orders.xlsx" download>下载示例工作簿 ↓</a></article>
+</main>
+<section><div><h2>安装本地软件</h2><p>安装 Python 3 和 Chrome。解压下载包，进入其中的 <code>lylo-autoentry</code> 文件夹。首次启动需联网安装依赖。</p>
+<p>macOS 在该目录打开终端，运行 <code>sh start.command</code>。<br>Windows 双击 <code>start.bat</code>。</p></div>
+<div><h2>试着录入第一批订单</h2><p>保持启动窗口打开，在自动打开的工作台点击「打开浏览器」，进入模拟网站并点击「模拟登录」。</p>
+<p>回到工作台开始采集，在「Excel 映射」生成预览。核对异常记录后，点击「确认写入副本」。</p></div></section>
+<footer>Lylo AutoEntry <small>真实平台需另行配置选择器和工作表，Klook 接入尚待验证。</small></footer>
+</html>

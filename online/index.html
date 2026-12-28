@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lylo AutoEntry · 在线录入</title>
+  <link rel="icon" href="./icon-48.png">
+  <link rel="stylesheet" href="./online.css">
+  <script type="module" src="./workbench.js"></script>
+  <script type="module" src="./online.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../"><img src="./icon-48.png" alt="">Lylo AutoEntry</a>
+    <div class="language" role="group" aria-label="界面语言">
+      <button type="button" lang="zh-CN" data-language="zh" aria-pressed="true">中文</button>
+      <button type="button" lang="en" data-language="en" aria-pressed="false">EN</button>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <h1 id="page-title">在线订单录入</h1>
+      <p id="page-note">粘贴订单邮件或网页插件结果，核对字段后复制到 Excel。内容在当前浏览器中处理。</p>
+    </div>
+    <div id="entry-module"><template shadowrootmode="open">
+        <link rel="stylesheet" href="./workbench.css">
+<div class="entry-panels">
+    <section class="input-panel" aria-labelledby="input-title">
+      <div class="bar"><h2 id="input-title" data-text="importTitle">导入订单信息</h2><button id="sample" data-text="sample" type="button" class="secondary">载入示例</button></div>
+      <form id="import">
+        <div class="options">
+          <label><span data-text="inputMode">录入方式</span><select id="mode"><option value="email" data-text="email">邮件正文</option><option value="web" data-text="web">网页插件结果</option></select></label>
+          <label><span id="platform-label">来源平台</span> <input id="platform" data-placeholder="platformHint" placeholder="Klook 确认邮件可自动识别"></label>
+        </div>
+        <label for="source" data-text="source">原文</label>
+        <p id="hint">粘贴一封邮件的正文，带有「字段：内容」的行会被提取。</p>
+        <textarea id="source" aria-describedby="hint" required rows="7" placeholder="Booking Reference: SG-00021"></textarea>
+        <button type="submit" data-text="extract">提取到预览</button>
+        <p id="import-status" role="status"></p>
+      </form>
+    </section>
+    <section aria-labelledby="review-title" class="review">
+      <div class="bar review-heading">
+        <h2 id="review-title" data-text="review">核对与录入</h2>
+        <div class="bar">
+          <span id="count">0 条记录</span>
+        </div>
+      </div>
+      <div id="output-actions" hidden>
+        <div class="copy-options">
+          <button id="copy" type="button">一键复制到 Excel</button>
+          <button id="copy-all" data-text="copyAll" class="secondary" type="button" hidden>复制全部记录</button>
+          <label class="checkbox"><input id="include-headers" type="checkbox"><span data-text="headers">带表头</span></label>
+        </div>
+        <p id="output-hint" class="copy-hint" data-text="copyHint">复制后，在 Excel 选中起始单元格并粘贴。</p>
+      </div>
+      <p id="status" role="status"></p>
+      <p id="field-copy-status" class="visually-hidden" role="status"></p>
+      <p id="duplicates" role="status"></p>
+      <p id="empty-state" data-text="empty">提取后的订单将在这里显示，可直接核对和修改。</p>
+      <div id="record-tools" hidden>
+        <div id="record-navigation" data-aria="navigation" class="record-navigation" aria-label="切换记录" hidden>
+          <button id="previous" data-text="previous" type="button" class="secondary">上一条</button>
+          <span id="position" aria-live="polite"></span>
+          <button id="next" data-text="next" type="button" class="secondary">下一条</button>
+        </div>
+        <div class="record-actions">
+          <button id="original" data-text="original" type="button" class="text-button">查看原文</button>
+          <button id="remove" data-text="remove" type="button" class="text-button">移除记录</button>
+        </div>
+      </div>
+      <div id="orders"></div>
+    </section>
+  </div>
+  <dialog id="text-dialog" aria-labelledby="dialog-title">
+    <form method="dialog">
+      <div class="bar">
+        <h2 id="dialog-title"></h2>
+        <button class="secondary" data-text="close">关闭</button>
+      </div>
+      <textarea id="dialog-text" aria-labelledby="dialog-title" rows="12" readonly></textarea>
+    </form>
+  </dialog>
+  
+    </template></div>
+  </main>
+</body>
+</html>

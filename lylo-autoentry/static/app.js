@@ -22,9 +22,12 @@ document.querySelectorAll("[data-icon]").forEach(el => {
 });
 
 const pages = {
+  "data-entry": ["Lylo Data Entry", "从订单邮件或网页插件结果提取字段，核对后写入 Excel。"],
+  morpheus: ["Morpheus 乘客通知","核对未来行程，使用 WhatsApp Web 发送接车通知。"],
+  trips: ["Concierge Trips 运营仪表盘", "按行程日期查看履约情况与历史未关闭行程。"],
   collect: ["网站采集", "在专用浏览器中登录，打开需要录入的订单列表。"],
   map: ["Excel 映射", "选择工作表，将网页字段对应到目标列。"],
-  review: ["核对与写入", "检查订单，确认后自动备份工作簿并将合格记录追加到副本。"],
+  review: ["核对与写入", "检查订单，确认后将合格记录追加到目标工作表。"],
   templates: ["配置模板", "为不同网站和工作簿保存可重复使用的录入设置。"],
   logs: ["执行日志", "最近 100 条本地记录，按时间倒序排列。"]
 };
@@ -34,6 +37,7 @@ const labels = {ready:"可写入", duplicate:"重复", invalid:"异常", skip:"�
 const types = {text:"文本", date:"日期", time:"时间", integer:"整数", phone:"电话"};
 const settings = ["url","channel","row","detail","next","wait_ms","delay_ms","max_pages","max_rows","minutes"];
 let demo, book, templateNames = [], templateName = "", preferred = null;
+let linkedBook = null;
 let status = {state:"idle", job:"", rows:[], count:0, logs:[], seconds:0};
 let rows = [], token = "", dirty = false, manuallyEdited = false, busy = false, written = 0;
 let sort = {column:"", direction:1};
@@ -57,10 +61,12 @@ function navigate(page) {
     else $("nav-"+id).removeAttribute("aria-current");
   });
   $("title").textContent = $("crumb").textContent = pages[page][0];
+  document.title = "Lylo AutoEntry · "+pages[page][0];
   $("subtitle").textContent = pages[page][1];
-  $("metrics").hidden = ["templates","logs"].includes(page);
-  $("templatePicker").hidden = page === "logs";
+  $("metrics").hidden = ["templates","logs","trips","morpheus","data-entry"].includes(page);
+  $("templatePicker").hidden = ["logs","trips","morpheus","data-entry"].includes(page);
   notice();
+  window.dispatchEvent(new CustomEvent("workspace:navigate", {detail:page}));
   window.scrollTo(0,0);
 }
 document.querySelectorAll("[data-page]").forEach(el => {
@@ -195,14 +201,21 @@ $("mapping").onchange = event => {
 };
 $("url").oninput = sourceHelp;
 $("suggest").onclick = () => {
-  if (!confirm("用当前表头重新匹配？手动映射和未写入的预览修改将被清除。")) return;
+  if (!window.lyloLocale.confirm("用当前表头重新匹配？手动映射和未写入的预览修改将被清除。")) return;
   renderMapping();
   clearReview();
 };
 
-function showBook(info) {
+function showBook(info, keepSelection = false) {
+  if (book && book.id !== info.id && !keepSelection) {
+    $("quick").hidden = true;
+  }
   book = info;
-  $("filename").textContent = info.name;
+  $("filename").textContent = linkedBook ? linkedBook.handle.name : info.name;
+  $("bookMode").textContent = linkedBook
+    ? "已连接本地文件。写入前自动备份。开始录入前，请先保存并关闭 Excel 中的该文件。"
+    : "副本模式。用 Chrome 的「连接本地 .xlsx」可直接追加到原文件。";
+  $("write").lastChild.textContent = linkedBook ? "确认写入原文件" : "确认写入副本";
   $("sheet").innerHTML = choices(info.sheets,info.sheet);
   $("header").value = info.header;
   $("bookHint").textContent = info.warning || `已读取「${info.sheet}」第 ${info.header} 行，共 ${info.columns.length} 列。切换工作表或修改行号后，请重新读取表头。`;
@@ -222,17 +235,81 @@ async function useBook(info, applyPreferred = true, loadingTemplate = false) {
   clearReview();
   if (info.warning) notice(info.warning,true);
 }
-$("sample").onclick = () => act(async () => useBook(await api("book",{})));
+async function loadBook(file, link = null) {
+  const data = new FormData();
+  data.append("file",file);
+  const info = await api("book",data);
+  linkedBook = link;
+  await useBook(info);
+}
+async function fileHash(file) {
+  const hash = await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2,"0")).join("");
+}
+$("connectBook").hidden = typeof window.showOpenFilePicker !== "function";
+$("connectBook").onclick = () => act(async () => {
+  let handle;
+  try {
+    [handle] = await window.showOpenFilePicker({
+      types:[{description:"Excel .xlsx",accept:{
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":[".xlsx"]}}],
+      excludeAcceptAllOption:true
+    });
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    throw new Error("无法选择本地文件，请在 Chrome 中重试。");
+  }
+  const file = await handle.getFile();
+  if (file.size > 25 * 1024 * 1024) throw new Error("工作簿超过 25 MB，请拆分。");
+  await loadBook(file,{handle, hash:await fileHash(file)});
+});
+$("sample").onclick = () => act(async () => {
+  const info = await api("book",{});
+  linkedBook = null;
+  await useBook(info);
+});
 $("upload").onchange = event => {
   const file = event.target.files[0];
   if (!file) return;
   event.target.value = "";
-  act(async () => {
-    const data = new FormData();
-    data.append("file",file);
-    await useBook(await api("book",data));
-  });
+  act(async () => loadBook(file));
 };
+async function checkLinkedBook(target) {
+  const file = await target.handle.getFile();
+  if (file.size > 25 * 1024 * 1024 || await fileHash(file) !== target.hash)
+    throw new Error("本地工作簿已更新。请关闭 Excel 并重新连接该文件。");
+}
+async function prepareLocalWrite() {
+  if (!linkedBook) return null;
+  const target = linkedBook;
+  if (await target.handle.requestPermission({mode:"readwrite"}) !== "granted")
+    throw new Error("Chrome 尚未授权写入。允许保存到所选文件，或上传文件生成副本。");
+  await checkLinkedBook(target);
+  return target;
+}
+async function writeBack(result, target) {
+  if (!target) return "";
+  let stream;
+  try {
+    if (result.inputHash !== target.hash)
+      throw new Error("工作簿已切换。");
+    const response = await fetch(result.output);
+    if (!response.ok) throw new Error("无法读取结果副本。");
+    const file = await response.blob();
+    const hash = await fileHash(file);
+    await checkLinkedBook(target);
+    stream = await target.handle.createWritable({mode:"exclusive"});
+    await stream.write(file);
+    await checkLinkedBook(target);
+    await stream.close();
+    target.hash = hash;
+    return "";
+  } catch (err) {
+    if (stream) await stream.abort().catch(() => {});
+    linkedBook = null;
+    return "写回原文件失败。已保留备份和可下载的结果副本。请检查文件是否被占用或更新。";
+  }
+}
 $("sheet").onchange = () => { $("header").value = 0; };
 $("inspect").onclick = () => act(async () => {
   await useBook(await api("book",{id:book.id,sheet:$("sheet").value,header:Number($("header").value)}),false);
@@ -283,7 +360,7 @@ $("templateList").onclick = event => {
   act(async () => {
     if (button.dataset.delete) {
       const name = names[button.dataset.delete];
-      if (!confirm(`删除模板「${name}」？`)) return;
+      if (!window.lyloLocale.confirm(`删除模板「${name}」？`)) return;
       templateNames = (await api("template",{action:"delete",name})).templates;
       if (templateName === name) templateName = null;
       renderTemplates();
@@ -293,7 +370,7 @@ $("templateList").onclick = event => {
 $("save").onclick = () => act(async () => {
   checkBook();
   const name = $("name").value.trim();
-  if (templateNames.includes(name) && !confirm(`覆盖已有模板「${name}」？`)) return;
+  if (templateNames.includes(name) && !window.lyloLocale.confirm(`覆盖已有模板「${name}」？`)) return;
   const config = configuration();
   templateNames = (await api("template",{action:"save",name,config})).templates;
   preferred = config;
@@ -347,7 +424,7 @@ function renderLogs() {
   const show = (id,entries) => {
     $(id).innerHTML = entries.length ? entries.map(s => `<div>${escapeHTML(s)}</div>`).join("") : "暂无记录";
   };
-  show("history",status.logs.filter(s => s.toLowerCase().includes(query)));
+  show("history",status.logs.filter(s => window.lyloLocale.translate(s).toLowerCase().includes(query)));
   show("recent",status.logs.slice(0,3));
 }
 $("logSearch").oninput = renderLogs;
@@ -391,7 +468,7 @@ async function monitor() {
 }
 for (const [id,path] of [["openBrowser","open"],["start","start"]]) {
   $(id).onclick = () => act(async () => {
-    if (rows.length && !written && !confirm("新任务将清除当前预览和手动修改，继续吗？")) return;
+    if (rows.length && !written && !window.lyloLocale.confirm("新任务将清除当前预览和手动修改，继续吗？")) return;
     await api(path,{config:configuration()});
     await poll();
   });
@@ -478,7 +555,7 @@ async function preview(edited) {
   written = 0;
   $("result").hidden = true;
   $("reviewBody").hidden = !rows.length;
-  $("reviewHint").textContent = `${book.name} · ${book.sheet} · 可直接修改单元格或勾选跳过，修改后请重新校验。重复、异常和手动跳过的记录将排除。`;
+  $("reviewHint").textContent = `${$("filename").textContent} · ${book.sheet} · 可直接修改单元格或勾选跳过，修改后请重新校验。重复、异常和手动跳过的记录将排除。`;
   if (!edited) {
     manuallyEdited = false;
     sort = {column:"",direction:1};
@@ -488,33 +565,40 @@ async function preview(edited) {
   navigate("review");
 }
 $("preview").onclick = () => act(async () => {
-  if (manuallyEdited && !written && !confirm("重新从网页数据生成预览会清除手动修改，继续吗？")) return;
+  if (manuallyEdited && !written && !window.lyloLocale.confirm("重新从网页数据生成预览会清除手动修改，继续吗？")) return;
   await preview(false);
 });
 $("validate").onclick = () => act(async () => preview(true));
 $("write").onclick = () => act(async () => {
   const ready = count("ready");
   if (!token || dirty || written || !ready) throw new Error("请重新校验。");
-  if (!confirm(`备份「${book.name}」，在副本的「${book.sheet}」追加 ${ready} 条订单？\n跳过 ${rows.length-ready} 条（重复 ${count("duplicate")}、异常 ${count("invalid")}、手动跳过 ${count("skip")}）。`)) return;
+  const target = await prepareLocalWrite();
+  const filename = $("filename").textContent;
+  const location = target ? "原文件" : "副本";
+  if (!window.lyloLocale.confirm(`备份「${filename}」，在${location}的「${book.sheet}」追加 ${ready} 条订单？\n跳过 ${rows.length-ready} 条（重复 ${count("duplicate")}、异常 ${count("invalid")}、手动跳过 ${count("skip")}）。`)) return;
   const currentToken = token;
   token = "";
   const result = await api("write",{token:currentToken});
+  const warning = await writeBack(result,target);
   written = result.written;
   showBook(result.book);
-  $("resultTitle").textContent = `已写入 ${written} 条订单`;
+  $("resultTitle").textContent = linkedBook
+    ? `已向「${filename}」追加 ${written} 条订单`
+    : `已向副本追加 ${written} 条订单`;
   $("output").href = result.output;
   $("backup").href = result.backup;
   $("folder").textContent = "本地保存位置：" + result.folder;
   const minutes = Number($("minutes").value);
   const saved = minutes > 0 ? ` · 预计节省 ${Math.max(0,written*minutes-status.seconds/60).toFixed(1)} 分钟（人工基准减采集耗时，未计核对时间）` : "";
-  $("report").textContent = `写入比例 ${(written/rows.length*100).toFixed(1)}% · 采集用时 ${status.seconds} 秒${saved}。当前工作簿已切换为写入副本。`;
+  $("report").textContent = `写入比例 ${(written/rows.length*100).toFixed(1)}% · 采集用时 ${status.seconds} 秒${saved}。`;
   $("reviewHint").textContent = "下表为本次写入记录。继续录入时，请在 Excel 映射中重新生成预览。";
   $("result").hidden = false;
   renderReview();
   window.scrollTo(0,0);
+  if (warning) notice(warning,true);
 });
 async function init() {
-  navigate("collect");
+  navigate(Object.hasOwn(pages,location.hash.slice(1)) ? location.hash.slice(1) : "collect");
   refreshActions();
   const initial = await api("init");
   demo = initial.config;

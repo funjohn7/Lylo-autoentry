@@ -1,10 +1,12 @@
 """Exercise the actual Chinese UI, separate collector browser and downloaded files."""
 import asyncio
+from io import BytesIO
 import os
 from pathlib import Path
 import socket
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import AsyncMock
 
 from openpyxl import load_workbook
 from playwright.async_api import async_playwright, expect
@@ -52,6 +54,41 @@ class Workflow(unittest.IsolatedAsyncioTestCase):
     async def post(self, endpoint, body):
         return await self.page.request.post(self.url + "/api/" + endpoint,
                                             headers=self.headers, data=body)
+
+    async def test_trips_stale_snapshot_and_empty_state(self):
+        from autoentry.trips import SyncFailed
+
+        dash = self.ws.trips["uat"]
+        dash.session = AsyncMock(return_value=("operator", "1"))
+        async def upstream(session, path, body=None):
+            if body is None:
+                return {"service_types": []}
+            if body.get("project_name"):
+                return {"total": 0, "lists": []}
+            if failed:
+                raise SyncFailed("分页中断")
+            return {"total": 1, "lists": [{"id": "123", "project_name": "验证项目",
+                    "trip_status": "TRIP_STATUS_COMPLETED",
+                    "trip_detail": {"start_time": body["end_date"] + "T00:00:00+14:00"}}]}
+        dash.request = upstream
+        failed = False
+        await self.page.goto(self.url + "/?env=uat#trips")
+        total = self.page.locator("#tripTotal")
+        status = self.page.locator("#tripMessage")
+        await expect(total).to_have_text("1")
+        await expect(status).to_contain_text("最后成功")
+        initial = await status.inner_text()
+        failed = True
+        await self.page.get_by_role("button", name="刷新数据").click()
+        await expect(status).to_contain_text("数据可能过期")
+        self.assertIn(initial, await status.inner_text())
+        await expect(total).to_have_text("1")
+        await self.page.locator("#tripProject").fill("空项目")
+        await self.page.locator("#tripProject").press("Enter")
+        await expect(total).to_have_text("0")
+        await expect(self.page.locator("#tripCompleted")).to_have_text("—")
+        await expect(status).to_contain_text("无行程")
+        self.assertEqual(self.errors, [])
 
     async def test_local_access_and_templates(self):
         api = self.page.request
@@ -170,3 +207,119 @@ class Workflow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["M5"].value, "固定值")
         self.assertEqual(result["K5"].value, "默认值")
         self.assertEqual(len(list(self.ws.outputs.glob("*.xlsx"))), 2)
+
+    async def test_connected_workbook_write_back(self):
+        page = self.page
+        # The picker is supplied by the test. The handle and writable stream are
+        # real browser APIs using origin-private storage instead of an OS dialog.
+        await page.add_init_script("""
+            window.showOpenFilePicker = async () => [{
+              name: 'ops.xlsx',
+              getFile: async () => new File([await testBook.getFile()], 'ops.xlsx'),
+              requestPermission: async () => 'granted',
+              createWritable: options => testBook.createWritable(options)
+            }];
+        """)
+        await page.goto(self.url)
+        await expect(page.locator("#url")).to_have_value(self.url + "/demo/index.html")
+        await page.evaluate("""async () => {
+            const root = await navigator.storage.getDirectory();
+            window.testBook = await root.getFileHandle('ops.xlsx', {create:true});
+            const stream = await testBook.createWritable();
+            const response = await fetch('/demo/orders.xlsx');
+            await stream.write(await response.blob());
+            await stream.close();
+        }""")
+        await page.click("#nav-map")
+        await page.click("#connectBook")
+        await expect(page.locator("#filename")).to_have_text("ops.xlsx")
+        await page.click("#nav-collect")
+        await page.select_option("#channel", self.channel)
+        await page.click("#openBrowser")
+        await self.wait_state("connected")
+        site = self.ws.jobs.browser.page
+        await site.click("#login")
+        await site.wait_for_selector("tr.order")
+        await page.click("#scan")
+        await page.locator('#grid [data-i="2"][data-j="1"]').click()
+        await page.click("#transfer")
+        await expect(page.locator("#area")).to_contain_text("原文件已写入")
+        await page.click("#start")
+        await expect(page.locator("#state")).to_have_text("采集完成", timeout=45000)
+        await page.click("#nav-map")
+        await page.click("#preview")
+        await expect(page.locator("#ready")).to_have_text("3")
+        page.once("dialog", lambda dialog: dialog.accept())
+        await page.click("#write")
+        await expect(page.locator("#resultTitle")).to_have_text("已向「ops.xlsx」追加 3 条订单")
+        workbook_bytes = await page.evaluate("""async () =>
+          Array.from(new Uint8Array(await (await testBook.getFile()).arrayBuffer()))
+        """)
+        workbook = load_workbook(BytesIO(bytes(workbook_bytes)))
+        self.assertEqual(workbook["网页摘录"]["A2"].value, "LY-1002")
+        self.assertEqual([workbook["Orders"][f"A{i}"].value for i in range(4, 8)],
+                         [f"LY-{i}" for i in range(1001, 1005)])
+        self.assertTrue(any(path.read_bytes() == SAMPLE.read_bytes()
+                            for path in self.ws.outputs.glob("*_backup.xlsx")))
+        await page.click("#nav-map")
+        await page.click("#preview")
+        await expect(page.locator("#ready")).to_have_text("0")
+
+        await page.click("#nav-collect")
+        await page.click("#scan")
+        await page.locator('#grid [data-i="2"][data-j="1"]').click()
+        await page.evaluate("""async () => {
+            const stream = await testBook.createWritable();
+            await stream.write('updated in another app');
+            await stream.close();
+        }""")
+        await page.click("#transfer")
+        await expect(page.locator("#notice")).to_contain_text("本地工作簿已更新")
+        self.assertEqual(await page.evaluate("async () => (await testBook.getFile()).text()"),
+                         "updated in another app")
+        self.assertEqual(len(list(self.ws.outputs.glob("*.xlsx"))), 4)
+        self.assertEqual(self.errors, [])
+
+    async def test_quick_row_and_column(self):
+        page = self.page
+        frames = os.environ.get("AUTOENTRY_DEMO_DIR")
+
+        async def capture(name, tab=page):
+            if frames:
+                await tab.bring_to_front()
+                await tab.wait_for_timeout(350)
+                await tab.screenshot(path=str(Path(frames) / (name + ".png")))
+
+        await page.goto(self.url)
+        await expect(page.locator("#url")).to_have_value(self.url + "/demo/index.html")
+        await page.select_option("#channel", self.channel)
+        await page.click("#openBrowser")
+        await self.wait_state("connected")
+        site = self.ws.jobs.browser.page
+        await site.set_viewport_size({"width": 1440, "height": 960})
+        await site.click("#login")
+        await site.wait_for_selector("tr.order")
+        await capture("01", site)
+        await page.bring_to_front()
+        await page.click("#scan")
+        await page.locator('#grid [data-i="2"][data-j="1"]').click()
+        await capture("02")
+        await page.click("#transfer")
+        await expect(page.locator("#area")).to_contain_text("A1:E2")
+        await capture("03")
+        await page.click("#colMode")
+        await page.locator('#grid [data-i="1"][data-j="2"]').click()
+        await capture("04")
+        await page.click("#transfer")
+        await expect(page.locator("#area")).to_contain_text("A1:A4")
+        await capture("05")
+        async with page.expect_download() as pending:
+            await page.click("#quickDownload")
+        dest = Path(frames or self.root) / "quick-demo.xlsx"
+        await (await pending.value).save_as(dest)
+        book = load_workbook(dest)
+        self.assertEqual(list(book.worksheets[-2].values)[1],
+                         ("LY-1002","2026-11-30","模拟乘客乙","已确认","查看详情"))
+        self.assertEqual([r[0] for r in book.worksheets[-1].values],
+                         ["乘客","模拟乘客甲","模拟乘客乙","模拟乘客丙"])
+        self.assertEqual(self.errors, [])

@@ -1,5 +1,9 @@
 # Lylo AutoEntry · 网页订单录入 Excel
 
+[下载完整版本 ZIP](https://github.com/funjohn7/Lylo-autoentry/archive/refs/heads/main.zip) · [完整版本说明](./lylo-autoentry/README.md) · [打开在线录入](https://funjohn7.github.io/Lylo-autoentry/online/)
+
+完整版本包含 Lylo Data Entry、网页采集、Excel 映射及写入、Concierge Trips 和 Morpheus 乘客通知。下载解压后，在 `lylo-autoentry` 子目录启动。Morpheus 项目与组织在本机配置。
+
 供一位 Ops 同事在本机操作。用专用 Chrome 窗口手动登录，按模板读取订单，核对可编辑预览，确认后生成一份原始备份和一份追加了订单的 Excel 副本。软件仅监听本机，模拟演示无需平台账号。
 
 **验证范围**　随包提供虚构订单页和示例工作簿。真实 Klook 商户页面、登录流程和 Ops 工作簿仍待现场适配。请仅对平台和公司允许自动读取的页面使用，优先采用平台提供的授权接口或导出渠道。

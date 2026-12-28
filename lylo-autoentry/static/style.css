@@ -111,3 +111,14 @@ svg{width:18px;height:18px;flex:none}
   .heading{gap:12px}.actions{gap:7px}.limits{gap:12px}
   #reviewTable td:nth-child(2),#reviewTable th:nth-child(2){left:auto}
 }
+#grid {max-height:360px}
+#grid td,#grid th {padding:0}
+#grid button {display:block;width:100%;text-align:left;border:none;background:transparent;color:inherit;padding:12px}
+#grid .picked {background:#a9f1d7;color:#084c42}
+#grid button:hover {background:#caeee5}
+#quick {scroll-margin-top:18px}
+#quickResult {background:#e0faf1;color:#115447;padding:16px;overflow-wrap:anywhere}
+#quickResult a {color:#006858;text-decoration:underline}
+#quickBook {overflow-wrap:anywhere}
+
+.entry-nav{display:block;color:#d8e6eb;padding:10px 15px;text-decoration:none;font-weight:550}.entry-nav:hover{background:#23424b;color:white}

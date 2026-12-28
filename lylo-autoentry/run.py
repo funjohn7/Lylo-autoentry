@@ -14,6 +14,8 @@ from autoentry.server import create_app
 async def serve(args):
     app = create_app(args.data)
     with socket.socket() as sock:
+        if os.name == "posix":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", args.port))
         url = f"http://127.0.0.1:{sock.getsockname()[1]}/"
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_level="warning"))

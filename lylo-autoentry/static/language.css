@@ -1,0 +1,18 @@
+#workspace-language {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  margin-inline-start: auto;
+  padding: .35rem .65rem;
+  min-height: 32px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+#workspace-language:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+#workspace-language:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+#workspace-language + .connection { margin-inline-start: .8rem; }

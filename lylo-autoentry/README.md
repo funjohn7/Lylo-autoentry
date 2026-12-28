@@ -1,6 +1,6 @@
 # Lylo AutoEntry · 网页订单录入 Excel
 
-供一位 Ops 同事在本机操作。用专用 Chrome 窗口手动登录，按模板读取订单，核对可编辑预览，确认后生成一份原始备份和一份追加了订单的 Excel 副本。软件仅监听本机，模拟演示无需平台账号。
+用专用 Chrome 窗口登录授权网站，读取订单或选取网页表格中的整行、整列。确认后可直接追加到本地 Excel，也可生成结果副本。两种模式都会在写入前备份工作簿。软件仅监听本机，模拟演示无需平台账号。
 
 **验证范围**　随包提供虚构订单页和示例工作簿。真实 Klook 商户页面、登录流程和 Ops 工作簿仍待现场适配。请仅对平台和公司允许自动读取的页面使用，优先采用平台提供的授权接口或导出渠道。
 
@@ -41,14 +41,23 @@ cd "$env:USERPROFILE\Downloads\lylo-autoentry"
 
 使用 Chromium 时，在工作台切换浏览器后再连接。可给启动命令增加 `--no-open` 关闭自动打开工作台，或用 `--data "目录路径"` 指定本机数据目录。每个数据目录同时运行一个实例。
 
+## 快捷录入整行或整列
+
+1. 在网站采集页打开浏览器，手动登录并停在有表格的页面。演示时点模拟登录。
+2. 回工作台点 **识别当前网页表格**。如果有多个表格，用下拉框切换。核对首行是否为表头。
+3. 选整行或整列，点预览中的一个单元格，绿色区域就是选区。点 **一键写入 Excel**。结果写入已连接的原文件，或生成可下载的副本。
+4. 默认每次新增一张工作表。要写入自己的文件，先到 **Excel 映射** 连接或上传工作簿，再重新识别。要追加到已有表，选表名和起始列，例如 D。数据按原顺序写到该表最后一行下方，勾选的表头会跳过。
+
+快捷模式读取当前主页面已加载的普通 HTML 表格，按文本复制，包括操作列的可见文字。翻页或数据变化后重新识别。合并单元格、虚拟表格和跨页汇总需另行处理。快捷模式按位置复制，不执行订单查重。需要按字段映射和 Booking ID 查重时使用下面的批量流程。
+
 ## 第一次试用
 
 1. 在 **网站采集** 保留默认模拟网址，点 **打开浏览器**。在弹出的专用窗口点 **模拟登录**。如果已显示列表，确认从第 1 页开始。
 2. 回工作台点 **开始采集**。保持列表页打开，等待 2 页、6 条记录全部读取。下方可搜索网页原始数据。要重跑全部订单，先点 **打开浏览器** 回到起始网址。
-3. 在 **Excel 映射** 使用预载的 `demo/orders.xlsx`，或自行选择该文件。确认工作表为 Orders，表头在第 3 行，查重列为 Booking ID。网页 Contact Number 对应 Excel Phone Number。点 **生成预览**。
+3. 在 **Excel 映射** 使用预载的 `demo/orders.xlsx`。如果要试用直接写回，先从侧栏下载示例工作簿，再点 **连接本地 .xlsx** 选择下载的文件。确认工作表为 Orders，表头在第 3 行，查重列为 Booking ID。网页 Contact Number 对应 Excel Phone Number。点 **生成预览**。
 4. 预期有 **3 条可写入、2 条重复、1 条异常**。LY-1001 已在工作簿中，LY-1003 在第 2 页再次出现，LY-1005 缺乘客姓名。可筛选异常，在 Customer Name 填入测试用的“模拟乘客戊”，点 **重新校验**。处理真实订单时按已核实的信息更正，无法确认的记录可跳过。
-5. 点 **确认写入副本** 并核对数量。按上述更正后写入 4 条，Orders 第 4 至 8 行应各有一个 LY-1001 至 LY-1005。保留缺失姓名时只写入 3 条。可下载副本及原始备份，也可直接打开结果目录。Summary 的统计公式由 Excel 打开时计算。
-6. 在同一次运行中，结果副本自动成为下一次查重的底稿。用已写入 4 条的副本再次预览同批订单，预期新增为 0。**重新启动服务后，先选择最近的结果副本**。查重范围是选定工作表和当前批次，重新选择旧文件会以旧文件的内容为准。
+5. 点 **确认写入原文件** 或 **确认写入副本**，并核对数量。按上述更正后写入 4 条，Orders 第 4 至 8 行应各有一个 LY-1001 至 LY-1005。保留缺失姓名时只写入 3 条。可下载副本及原始备份，也可直接打开结果目录。Summary 的统计公式由 Excel 打开时计算。
+6. 同一会话会沿用最新结果查重。用已写入 4 条的工作簿再次预览同批订单，预期新增为 0。重开工作台后，请重新连接本地工作簿或上传最近的结果副本。
 
 模拟网站只有一个独立 HTML 文件，可单独用浏览器查看。要独立通过 HTTP 提供它，在项目根目录运行 `python3 -m http.server 9000 --bind 127.0.0.1 --directory demo`（Windows 使用 `py -3` 替换 `python3`），采集网址填写 `http://127.0.0.1:9000/index.html`。
 
@@ -74,7 +83,9 @@ cd "$env:USERPROFILE\Downloads\lylo-autoentry"
 
 ### Excel 与模板
 
-- 上传普通、可信的 `.xlsx`。上传上限为 25 MiB，解压后上限为 100 MiB。程序使用选择文件时的快照。若其他同事更新了源文件，写入前重新选择最新版。
+- 使用普通的 `.xlsx`。文件上限为 25 MiB，解压后上限为 100 MiB。
+- 直接写回时，在电脑上用 Chrome 打开工作台，点 **连接本地 .xlsx**。首次写入时允许 Chrome 保存到所选文件。操作前在 Excel 保存并关闭该文件。如果文件已经更新，请重新连接，再生成预览。Chrome 无法写回时，工作台会显示错误并保留可下载的结果副本。
+- 只需要下载结果时，点 **上传 .xlsx 生成副本**。程序使用上传时的快照。若其他同事更新了源文件，请重新上传最新版。
 - 选择工作表并读取表头。填 0 时在前 50 行中按订单号、文字列数等推断，也可手填实际行号。空标题列忽略，重名标题需先改名。核对自动匹配，可改为其他来源、固定值或空白时使用的默认值。
 - Booking ID 使用文本且必填。查重忽略两端空格、大小写及常见全半角差异。本批保留首条合格且未勾选跳过的记录。若要使用后面的记录，跳过前一条再校验。已有编号一律跳过。避免用公式或科学计数法存储订单号。
 - 日期接受年/月/日或年-月-日，时间为 24 小时的 HH:MM 或 HH:MM:SS。整数最多 15 位。电话保留开头的 +，去掉空格、括号、点和短横线后检查 6–15 位数字。文本按文字写入，避免网页中的等号内容被当成公式。
@@ -104,7 +115,7 @@ cd "$env:USERPROFILE\Downloads\lylo-autoentry"
 
 ## 源码与测试
 
-本次在 macOS Apple Silicon、Python 3.9.6 和 Google Chrome 上运行了 14 项测试，全部通过。界面流程也在可见的 Chrome 窗口中跑通。测试程序在专用窗口点击模拟登录，操作中文工作台上传、修改、校验、确认并下载两份工作簿。实测 6 条中初次可写 3 条，补齐模拟姓名后写入 4 条，重复预览新增 0 条。测试还核对了备份字节、公式、样式、暂停恢复、并发确认和模板读写。Windows 启动脚本已提供，尚待 Windows 实机验证。
+自动化测试使用模拟订单网站和示例工作簿，覆盖登录、读取详情、翻页、快捷选区、字段映射、校验、查重、备份、写回和并发确认。使用 `.venv/bin/python -m unittest discover -v` 运行。Windows 启动脚本已提供，尚待 Windows 实机验证。
 
 Python 单进程配合 FastAPI 提供本机 HTTP 接口，原生 HTML、CSS 和 JavaScript 提供中文界面，无需安装 Node 或数据库服务。Playwright 负责操作独立浏览器，openpyxl 直接读写现有工作簿，SQLite 只持久化模板和事件。应用按单人、单工作台设计，写入前会重新查重，同一个预览凭证只能成功使用一次。
 
@@ -127,3 +138,57 @@ Python 单进程配合 FastAPI 提供本机 HTTP 接口，原生 HTML、CSS 和 
 # Windows
 .\.venv\Scripts\python.exe -m unittest discover -v
 ```
+
+## Concierge Trips 运营仪表盘
+
+启动工作台后，从左侧「运营分析 → Concierge Trips」进入，也可以直接打开 [Trips 仪表盘](http://127.0.0.1:8765/#trips)。也可以直接打开[生产视图](http://127.0.0.1:8765/?env=prod#trips)。首次选择环境后点击「打开 Concierge 登录窗口」，用有 Trips 查看权限的账号登录并停留在该环境的 Trips 页，再回工作台刷新。UAT 和生产各有独立的页面和缓存。
+
+默认查询新加坡时间最近 30 个完整自然日，包含 SWAT。项目名称按后台项目筛选，服务类型使用后台选项的 ID。总数按顶层列表的 Trip ID 去重，拼车子行程不再展开。完成率和取消率的分母是全部去重行程。历史未关闭限于所选区间、Trip Date 早于新加坡今天、状态为已知非终态的行程。未知状态计入总数，在项目分布单列。图中的状态为本次同步时的状态。生产列表 API 按开始时间的原始日期前缀筛选。仪表盘补查前后各一天，再按新加坡当地开始日期截取，所以含跨日 UTC 时间的查询可能与后台日期筛选总数不同。
+
+打开仪表盘时每 300 秒更新，启动前设置环境变量 `LYLO_TRIPS_REFRESH_SECONDS` 可以调整间隔。手动刷新重新读取所选窗口的全部分页，并校验完整性。缓存仅保存在当前工作台进程内，按环境、授权会话、Business ID、日期和筛选条件分开。同步失败时显示同一范围上次成功的数据与时间。没有成功快照时显示查询失败，权限失效时提示重新登录。
+
+生产需在专用窗口使用生产账号登录，使用对应业务范围和 Trips 查看权限，并能访问生产 Admin API。工作台沿用本机单人运行方式。
+
+## Morpheus 乘客通知 / Passenger notifications
+
+打开[乘客通知模块](http://127.0.0.1:8765/#morpheus)，点「打开 Morpheus 登录窗口」。在专用 Chrome 窗口登录后，回到工作台选择「所有乘客」或「指定乘客」进行扫描。指定名单支持 Employee ID 或完整姓名，每行一位。出现重名或未找到时会提示修正。发送前在「打开 WhatsApp Web 扫码」窗口连接 Ops 账号，预览并勾选需要通知的行程。两个专用窗口的会话分别保存在本机工作台的数据目录。浏览器流程无需配置 SWAT API 或安装扩展。
+
+### Morpheus 项目设置
+
+从你已有权限的 Morpheus 乘客页面网址取得 `projectId` 和 `organizationId`。启动工作台前，把它们设为 `MORPHEUS_PROJECT_ID` 和 `MORPHEUS_ORGANIZATION_ID`。其他工作台模块可以直接启动。
+
+macOS 在项目目录运行
+
+```sh
+export MORPHEUS_PROJECT_ID="你的项目 UUID"
+export MORPHEUS_ORGANIZATION_ID="你的组织 UUID"
+sh start.command
+```
+
+Windows 在项目目录用 PowerShell 运行
+
+```powershell
+$env:MORPHEUS_PROJECT_ID = "你的项目 UUID"
+$env:MORPHEUS_ORGANIZATION_ID = "你的组织 UUID"
+.\start.bat
+```
+
+如果使用可选的 `morpheus-extension` 扩展，在解压后的本机副本中打开 `morpheus-extension/worker.js`，填写文件开头的 `projectId` 和 `organizationId`，然后在 Chrome 扩展页重新加载扩展。
+
+### 可选的 SWAT API 脚本配置
+
+在启动工作台的进程环境中配置下列变量，然后重启工作台。脚本会列出缺少的变量名。凭据仅供后端调用 HTTPS 接口。
+
+| 变量 | 由项目管理员提供的值 |
+| --- | --- |
+| SWAT_BASE_URL | 为 Lylo 分配的 Integration API HTTPS origin，不带路径 |
+| SWAT_USERNAME、SWAT_PASSWORD | 具有所需读取权限的 HTTP Basic 账号 |
+| SWAT_PROJECT_ID | 对应当前 Morpheus 项目的 Integration API 数字 ID |
+| SWAT_ORGANIZATION_CODE | 对应当前 Morpheus 组织的 API organization_code |
+| SWAT_PASSENGER_JOIN_FIELD | 经项目确认，与 booking.customer_id 对应的 passenger 字段。支持 id、employee_id、username 或 user |
+
+**首次项目对账**：用已知有未来行程的乘客，核对 Employee ID、完整手机号、计划接车日期时间、车牌。确认项目的已分配行程以 assigned 或 sent_offer 表示，且 planned_pickup_time 与 Morpheus Offered → Pickup 一致。若项目使用其他状态、关联键或接口协议，需先调整映射。Morpheus 页面上的项目与组织 UUID 需要由 SWAT 对应到上述项目配置。
+
+**扫描和复核**：读取 passenger.phone，在该项目未结束的非模板 simulation 中读取 booking。对未来行程，通过同一 simulation 下的车辆 pickup 节点（booking_uid）核对车辆分配，读取 vehicle.registration_number。凭据必须可读 passenger、simulation、booking、vehicle 和 assigned_nodes。缺完整号码或车牌的行程进入待核对清单。发送前再次读取 API；电话、计划时间、车牌或状态发生变化需重新扫描。发送记录和明确失败的号码保存在本机。WhatsApp 一勾标记已发送，两勾标记已送达；结果不明的记录留待人工核对。
+
+接口依据见 [SWAT Integration API](https://dev.swatmobility.com/docs/api_integration/swat-integration-api)、[分页说明](https://dev.swatmobility.com/docs/manuals/howto/api_iteractions/paginated_data) 和[车辆未完成停靠点](https://dev.swatmobility.com/docs/api_integration/get-api-v-2-vehicle-vehicle-id-assigned-nodes)。

@@ -22,9 +22,12 @@ th{background:#f3f6fa}footer{margin-top:24px}
 dl{display:grid;grid-template-columns:1fr 2fr;gap:10px}dd{margin:0}
 small{color:#aee0dc}
 </style>
+<script defer src="/static/locales-en.js"></script>
+  <script defer src="/static/i18n.js"></script>
+  <link rel="stylesheet" href="/static/language.css">
 </head>
 <body>
-<header><nav><strong>Lylo · 模拟订单中心</strong><small>本地演示 / 虚构订单</small></nav></header>
+<header><nav><strong>Lylo · 模拟订单中心</strong><button id="workspace-language" type="button" translate="no" lang="en" aria-label="Switch to English"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>English</span></button><small>本地演示 / 虚构订单</small></nav></header>
 <main><section id="panel" aria-live="polite"></section></main>
 <script>
 'use strict';

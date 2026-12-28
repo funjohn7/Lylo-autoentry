@@ -5,16 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lylo AutoEntry · 订单录入</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/trips.css">
   <script defer src="/static/app.js"></script>
+  <script defer src="/static/quick.js"></script>
+  <script defer src="/static/trips.js"></script>
+  <script defer src="/static/morpheus.js"></script>
+  <script type="module" src="/static/data-entry/workbench.js"></script>
+<script defer src="/static/locales-en.js"></script>
+  <script defer src="/static/i18n.js"></script>
+  <link rel="stylesheet" href="/static/language.css">
 </head>
 <body>
   <aside>
     <div class="brand"><span class="mark" aria-hidden="true"></span><div>Lylo <b>AutoEntry</b></div></div>
     <nav aria-label="主导航">
       <small>订单录入</small>
+      <button id="nav-data-entry" data-page="data-entry" data-icon="layers">Lylo Data Entry</button>
       <button id="nav-collect" data-page="collect" data-icon="browser">网站采集</button>
       <button id="nav-map" data-page="map" data-icon="grid">Excel 映射</button>
       <button id="nav-review" data-page="review" data-icon="check">核对与写入</button>
+      <small>运营分析</small>
+      <button id="nav-trips" data-page="trips" data-icon="grid">Concierge Trips</button>
+      <button id="nav-morpheus" data-page="morpheus" data-icon="list">Morpheus 乘客通知</button>
       <small>管理</small>
       <button id="nav-templates" data-page="templates" data-icon="layers">配置模板</button>
       <button id="nav-logs" data-page="logs" data-icon="list">执行日志</button>
@@ -22,7 +34,7 @@
     <a class="aside-link" href="/demo/orders.xlsx" download data-icon="download">下载示例工作簿</a>
   </aside>
   <div class="workspace">
-    <header><span>工作台 <span class="slash">/</span> <strong id="crumb"></strong></span><span class="connection"><i></i> 本地运行</span></header>
+    <header><span>工作台 <span class="slash">/</span> <strong id="crumb"></strong></span><button id="workspace-language" type="button" translate="no" lang="en" aria-label="Switch to English"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>English</span></button><span class="connection"><i></i> 本地运行</span></header>
     <main>
       <div class="heading">
         <div><h1 id="title"></h1><p id="subtitle"></p></div>
@@ -37,6 +49,136 @@
         <div><span>已写入</span><b id="written">0</b></div>
       </div>
 
+      <section id="data-entry" hidden><div id="entry-module"><template shadowrootmode="open">
+        <link rel="stylesheet" href="/static/data-entry/style.css">
+<div class="entry-panels">
+    <section class="input-panel" aria-labelledby="input-title">
+      <div class="bar"><h2 id="input-title" data-text="importTitle">导入订单信息</h2><button id="sample" data-text="sample" type="button" class="secondary">载入示例</button></div>
+      <form id="import">
+        <div class="options">
+          <label><span data-text="inputMode">录入方式</span><select id="mode"><option value="email" data-text="email">邮件正文</option><option value="web" data-text="web">网页插件结果</option></select></label>
+          <label><span id="platform-label">来源平台</span> <input id="platform" data-placeholder="platformHint" placeholder="Klook 确认邮件可自动识别"></label>
+        </div>
+        <label for="source" data-text="source">原文</label>
+        <p id="hint">粘贴一封邮件的正文，带有「字段：内容」的行会被提取。</p>
+        <textarea id="source" aria-describedby="hint" required rows="7" placeholder="Booking Reference: SG-00021"></textarea>
+        <button type="submit" data-text="extract">提取到预览</button>
+        <p id="import-status" role="status"></p>
+      </form>
+    </section>
+    <section aria-labelledby="review-title" class="review">
+      <div class="bar review-heading">
+        <h2 id="review-title" data-text="review">核对与录入</h2>
+        <div class="bar">
+          <button id="excel-setup" type="button" class="text-button" data-text="excelSetup">连接 Excel</button>
+          <span id="count">0 条记录</span>
+        </div>
+      </div>
+      <div id="output-actions" hidden>
+        <div class="copy-options">
+          <button id="excel-write" type="button" data-text="excelWrite" hidden>写入 Excel</button>
+          <button id="copy" type="button">一键复制到 Excel</button>
+          <button id="copy-all" data-text="copyAll" class="secondary" type="button" hidden>复制全部记录</button>
+          <label class="checkbox"><input id="include-headers" type="checkbox"><span data-text="headers">带表头</span></label>
+          <span id="excel-target" hidden></span>
+        </div>
+        <p id="output-hint" class="copy-hint" data-text="copyHint">复制后，在 Excel 选中起始单元格并粘贴。</p>
+      </div>
+      <p id="excel-status" role="status"></p>
+      <p id="status" role="status"></p>
+      <p id="field-copy-status" class="visually-hidden" role="status"></p>
+      <p id="duplicates" role="status"></p>
+      <p id="empty-state" data-text="empty">提取后的订单将在这里显示，可直接核对和修改。</p>
+      <div id="record-tools" hidden>
+        <div id="record-navigation" data-aria="navigation" class="record-navigation" aria-label="切换记录" hidden>
+          <button id="previous" data-text="previous" type="button" class="secondary">上一条</button>
+          <span id="position" aria-live="polite"></span>
+          <button id="next" data-text="next" type="button" class="secondary">下一条</button>
+        </div>
+        <div class="record-actions">
+          <button id="original" data-text="original" type="button" class="text-button">查看原文</button>
+          <button id="remove" data-text="remove" type="button" class="text-button">移除记录</button>
+        </div>
+      </div>
+      <div id="orders"></div>
+    </section>
+  </div>
+  <dialog id="text-dialog" aria-labelledby="dialog-title">
+    <form method="dialog">
+      <div class="bar">
+        <h2 id="dialog-title"></h2>
+        <button class="secondary" data-text="close">关闭</button>
+      </div>
+      <textarea id="dialog-text" aria-labelledby="dialog-title" rows="12" readonly></textarea>
+    </form>
+  </dialog>
+  <dialog id="excel-dialog" aria-labelledby="excel-title">
+    <div class="bar">
+      <h2 id="excel-title" data-text="excelSetup">连接 Excel</h2>
+      <button id="excel-close" type="button" class="secondary" data-text="close">关闭</button>
+    </div>
+    <p id="excel-start" hidden>
+      <span data-text="excelStart">请先启动本地工作台，再打开本地地址。</span>
+      <a href="/static/data-entry/index.html">Lylo Data Entry</a>
+    </p>
+    <div id="excel-settings" hidden>
+      <div class="excel-file-row">
+        <button id="excel-file" type="button" class="secondary" data-text="excelFile">选择 .xlsx</button>
+        <span id="excel-filename"></span>
+      </div>
+      <p id="excel-help" data-text="excelHelp">选择工作表和表头行，核对每列的对应字段。</p>
+      <div id="excel-sheet-settings" hidden>
+        <label><span data-text="excelSheet">工作表</span><select id="excel-sheet"></select></label>
+        <label><span data-text="excelHeader">表头行</span><input id="excel-header" type="number" min="1" max="1048576"></label>
+      </div>
+      <div id="excel-mapping"></div>
+      <button id="excel-connect" type="button" data-text="excelConnect" disabled>使用此映射</button>
+    </div>
+    <p id="excel-dialog-status" role="status"></p>
+  </dialog>
+
+      </template></div></section>
+      <section id="morpheus" hidden>
+        <article><h2>乘客行程扫描</h2>
+          <div class="actions"><button id="morSource">打开 Morpheus 登录窗口</button><button id="morWhatsApp">打开 WhatsApp Web 扫码</button></div>
+          <p>在专用窗口登录。按 Passengers 列表顺序扫描，接车时间使用新加坡时间。</p>
+          <div class="actions">
+            <label>扫描范围<select id="morScope"><option value="all">所有乘客</option><option value="specific">指定乘客</option></select></label>
+            <label id="morMatchLabel" hidden>匹配字段<select id="morMatch"><option value="Employee ID">Employee ID</option><option value="Name">乘客姓名</option></select></label>
+          </div>
+          <label id="morTargetLabel" hidden>指定名单（每行一个，完整匹配）<textarea id="morTargets" rows="3"></textarea></label>
+          <div class="actions"><button id="morScan">扫描未来行程</button><button id="morStop" hidden>停止扫描</button></div>
+          <p role="status" id="morStatus"></p><p role="alert" id="morProblem"></p>
+        </article>
+        <article><div class="bar"><h2>通知预览与发送记录</h2><button id="morSend" disabled>发送已选通知</button></div>
+          <div class="scroll"><table><thead><tr><th><input id="morAll" type="checkbox" aria-label="全选待发送通知"></th><th>行程编号</th><th>手机号</th><th>接车时间（SGT）</th><th>车牌号</th><th>通知内容</th><th>发送状态</th></tr></thead><tbody id="morRows"></tbody></table></div>
+        </article>
+        <article><div class="bar"><h2>失败号码与待核对记录</h2><button id="morCopy">复制失败号码</button></div><div id="morFailures"></div></article>
+      </section>
+      <section id="trips" hidden>
+        <article>
+          <div class="bar"><h2>行程范围</h2><span class="badge">新加坡时间</span></div>
+          <form id="tripFilters">
+            <label>数据环境<select id="tripEnv"><option value="uat">UAT</option><option value="prod">生产</option></select></label>
+            <label>Trip Date<select id="tripPeriod"><option value="month">最近 30 个完整自然日</option><option value="today">今天</option><option value="custom">自定义日期</option></select></label>
+            <label>开始日期<input type="date" id="tripStart" required></label>
+            <label>结束日期<input type="date" id="tripEnd" required></label>
+            <label>项目名称<input id="tripProject" list="tripProjectNames" placeholder="全部项目"><datalist id="tripProjectNames"></datalist></label>
+            <label>服务类型<select id="tripService"><option value="">全部服务</option></select></label>
+            <label class="tripCheck"><input type="checkbox" id="tripSwat" checked> 包含 SWAT</label>
+            <button class="primary" type="submit">刷新数据</button>
+            <button id="tripLogin" type="button">打开 Concierge 登录窗口</button>
+          </form>
+          <p id="tripMessage" role="status"></p>
+        </article>
+        <div id="tripScope"></div>
+        <div class="metrics tripMetrics"><div><span>总行程（趟）</span><b id="tripTotal">—</b></div><div><span>完成率</span><b id="tripCompleted">—</b></div><div><span>取消率</span><b id="tripCancelled">—</b></div><div><span>历史未关闭（趟）</span><b id="tripBacklog">—</b></div></div>
+        <div id="tripCharts" hidden>
+          <article><h2>每日行程量（趟）</h2><div id="tripTrend"></div></article>
+          <article><h2>各项目状态分布</h2><div class="tripTable"><table><thead id="tripProjectHead"></thead><tbody id="tripProjects"></tbody></table></div></article>
+          <article><h2>历史未关闭行程（趟）</h2><div id="tripOpen"></div></article>
+        </div>
+      </section>
       <section id="collect">
         <article>
           <div class="bar"><h2 data-icon="browser">连接订单网站</h2><span class="badge" id="mode"></span></div>
@@ -46,6 +188,21 @@
             <button class="primary" id="openBrowser" data-icon="external">打开浏览器</button>
           </div>
           <p id="loginHelp"></p>
+          <button class="primary" id="scan">识别当前网页表格</button>
+          <span>登录后直接选整行或整列，无需配置选择器。</span>
+        </article>
+        <article id="quick" hidden>
+          <div class="bar"><h2>网页选区 → Excel</h2><select id="tables"></select></div>
+          <div class="actions"><button id="rowMode">选整行</button><button id="colMode">选整列</button>
+          <label><input type="checkbox" id="hasHeader"> 首行为表头</label></div>
+          <p>点击下方任意数据格选取。翻页或网页数据变化后，请重新识别。</p>
+          <div class="scroll" id="grid"></div>
+          <p id="quickBook"></p>
+          <div class="actions"><label>写入位置<select id="target"></select></label>
+          <label id="columnLabel" hidden>起始列<input id="destCol" value="A" size="4"></label>
+          <button class="primary" id="transfer" disabled>一键写入 Excel</button></div>
+          <p id="selection"></p><p>按网页顺序复制文本。追加到已有工作表时跳过表头，从最后一行下方开始。快捷模式按位置复制，请自行核对重复记录。</p>
+          <div id="quickResult" hidden><strong id="area"></strong>　<a id="quickDownload" download>下载 Excel 副本</a>　<a id="quickBackup" download>下载备份</a><p id="quickFolder"></p></div>
         </article>
         <article>
           <div class="bar"><h2 data-icon="layers">采集任务</h2><span id="state" class="badge"></span></div>
@@ -80,7 +237,12 @@
       <section id="map" hidden>
         <article>
           <div class="bar"><h2 data-icon="grid">目标工作簿</h2><button id="sample">使用示例工作簿</button></div>
-          <div class="actions"><label class="filebutton">选择 .xlsx 文件<input id="upload" type="file" accept=".xlsx"></label><strong id="filename"></strong></div>
+          <div class="actions">
+            <button id="connectBook" hidden>连接本地 .xlsx</button>
+            <label class="filebutton">上传 .xlsx 生成副本<input id="upload" type="file" accept=".xlsx"></label>
+            <strong id="filename"></strong>
+          </div>
+          <p id="bookMode"></p>
           <div class="form connect">
             <label>工作表<select id="sheet"></select></label>
             <label>表头行（0 为自动）<input id="header" type="number" min="0"></label>

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from . import excel
+from . import data_entry, excel, quick, trips, morpheus
 from .browser import Browser
 from .config import Config, Preview, defaults, map_rows
 from .jobs import Jobs
@@ -45,9 +45,13 @@ class Workspace:
         self.outputs.mkdir(exist_ok=True)
         self.temp = TemporaryDirectory(prefix="lylo-")
         self.store = Store(root / "history.sqlite3")
+        self.morpheus = morpheus.Morpheus(root, headless, self.store.db)
         self.jobs = Jobs(Browser(root / "browser", headless=headless), self.store)
+        self.trips = {env: trips.TripDashboard(self.jobs.browser, env) for env in trips.ORIGINS}
         self.lock = asyncio.Lock()
         self.downloads = {}
+        self.tables = []
+        self.capture = None
         self.preview = None
         self.path = SAMPLE
         self.book = dict(excel.inspect_book(SAMPLE), id=token_urlsafe(), name=SAMPLE.name)
@@ -148,6 +152,7 @@ class Workspace:
         self.jobs.log(f"副本写入 {written} 条，重复 {counts['duplicate']}，异常 {counts['invalid']}，"
                       f"手动跳过 {counts['skip']}。文件 {self.path.name}")
         return dict(written=written, backup=self.link(result["backup"]), output=self.link(self.path),
+                    inputHash=digest.hex(),
                     folder=str(self.outputs), book=self.book)
 
 
@@ -159,11 +164,16 @@ def create_app(root, headless=False):
         try:
             yield
         finally:
+            await workspace.morpheus.close()
             await workspace.jobs.close()
             workspace.store.db.close()
             workspace.temp.cleanup()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    app.include_router(data_entry.router)
+    trips.install(app)
+    morpheus.install(app)
 
     @app.middleware("http")
     async def local_only(request, call_next):
@@ -259,6 +269,42 @@ def create_app(root, headless=False):
         if not path or not path.is_file():
             return error("文件已移动或下载链接已失效。", 404)
         return FileResponse(path, filename=path.name)
+
+    @app.post("/api/tables")
+    async def tables():
+        ws = app.state.workspace
+        async with ws.lock:
+            browser = ws.jobs.browser
+            page = browser.page
+            if not page or page.is_closed():
+                raise ValueError("请先打开浏览器并进入有表格的网页。")
+            if ws.jobs.state in ("opening", "running", "paused"):
+                raise ValueError("请等采集结束后再识别。")
+            browser._same_site(page.url)
+            ws.tables = await page.evaluate(quick.READ_TABLES)
+            if not ws.tables:
+                raise ValueError("没有找到可见 HTML 表格。请确认已登录、表格已加载且位于原标签页。")
+            ws.capture = token_urlsafe()
+            return dict(tables=ws.tables, capture=ws.capture, job=ws.jobs.job, book=ws.book)
+
+    @app.post("/api/quick")
+    async def transfer(body: dict):
+        ws = app.state.workspace
+        async with ws.lock:
+            ws.require_book(body["id"])
+            if not ws.capture or body["capture"] != ws.capture or body["job"] != ws.jobs.job:
+                raise ValueError("选区已过期，请重新识别。")
+            table = ws.tables[body["table"]]
+            rows = quick.selection(table, body["mode"], body["index"], body["header"])
+            output, backup, area, sheets, input_hash = await asyncio.to_thread(
+                quick.export, ws.path, ws.outputs, rows, body["header"], body["target"], body["column"])
+            ws.preview = None
+            ws.path = output
+            ws.book = dict(ws.book, id=token_urlsafe(), name=output.name, sheets=sheets)
+            ws.store.log("网页选区已写入副本 " + output.name)
+            return dict(book=ws.book, area=area, output=ws.link(output), backup=ws.link(backup),
+                        inputHash=input_hash,
+                        folder=str(ws.outputs))
 
     @app.post("/api/template")
     async def template(body: dict):
